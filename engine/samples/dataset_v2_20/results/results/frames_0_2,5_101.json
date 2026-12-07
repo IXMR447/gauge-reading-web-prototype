@@ -1,0 +1,39 @@
+{
+  "gauge_id": "pressure_gauge_0_2_5",
+  "value": null,
+  "display_value": null,
+  "unit": "bar",
+  "needle_angle_deg": 132.291,
+  "start_angle_deg": 139.26,
+  "end_angle_deg": 408.04,
+  "sweep_deg": 268.78,
+  "normal_range": null,
+  "range_status": "below_range",
+  "min_tick": 0.05,
+  "half_tick_tolerance": 0.025,
+  "confidence": 0.5867,
+  "geometry": {
+    "center_xy": [
+      253.9,
+      254.57
+    ],
+    "dial_radius_px": 250.9,
+    "needle_tip_xy": [
+      158.0,
+      360.0
+    ],
+    "needle_length_px": 142.52,
+    "tick_peak_count": 6,
+    "tick_angles_deg": [
+      48.25,
+      139.75,
+      194.25,
+      247.25,
+      300.25,
+      353.75
+    ],
+    "angular_progress_deg": null,
+    "angle_status": "below_range",
+    "endpoint_delta_deg": 6.97
+  }
+}

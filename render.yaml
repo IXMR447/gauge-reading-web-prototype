@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: gauge-reading-web
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health

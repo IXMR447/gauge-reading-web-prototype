@@ -1,0 +1,21 @@
+{
+  "gauge_id": "pressure_gauge_0_2_5",
+  "unit": "bar",
+  "min_value": 0.0,
+  "max_value": 2.5,
+  "start_angle_deg": 139.26,
+  "end_angle_deg": 408.04,
+  "clockwise": true,
+  "normal_range": null,
+  "min_tick": 0.05,
+  "major_tick": 0.5,
+  "half_tick_tolerance": 0.025,
+  "angle_tolerance_deg": 10.0,
+  "zero_snap_tolerance_deg": 3.0,
+  "calibration_note": "量程和最小刻度由现场图片确认；起止角由当前分割刻度组件初步标定，正式验收前应用更清晰正面图复核。",
+  "class_aliases": {
+    "dial": ["gauge dial", "gauge_dial", "dial", "circle_plate"],
+    "needle": ["needle"],
+    "ticks": ["ticks", "tick", "scale"]
+  }
+}

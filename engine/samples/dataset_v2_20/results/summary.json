@@ -1,0 +1,10 @@
+{
+  "samples": 20,
+  "labeled_samples": 19,
+  "mae_bar": 0.0137,
+  "rmse_bar": 0.0157,
+  "max_absolute_error_bar": 0.0273,
+  "within_half_tick_rate": 0.9474,
+  "mean_confidence": 0.8173,
+  "half_tick_tolerance_bar": 0.025
+}

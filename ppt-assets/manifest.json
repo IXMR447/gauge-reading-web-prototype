@@ -1,0 +1,62 @@
+{
+  "source": "http://127.0.0.1:8765",
+  "viewport": "1600x900 @2x",
+  "assets": [
+    {
+      "file": "01_overview_16x9.png",
+      "use": "首页总览；适合作为中期成果第一页的主视觉"
+    },
+    {
+      "file": "02_real_gauge_evidence.png",
+      "use": "真实压力表、表盘几何、指针线和显示值；适合放方法或结果页"
+    },
+    {
+      "file": "03_core_metrics.png",
+      "use": "MAE、RMSE、半格命中率、47 张定性覆盖指标条"
+    },
+    {
+      "file": "04_workbench_closed_loop_16x9.png",
+      "use": "单图输入到读数输出的完整工作台，可展示闭环"
+    },
+    {
+      "file": "05_masks_and_geometry.png",
+      "use": "原图、三类掩膜、证据图和几何叠加"
+    },
+    {
+      "file": "06_readout_and_calibration.png",
+      "use": "最小刻度读数、角度、可信度、标定和上游置信度"
+    },
+    {
+      "file": "07_batch_validation_16x9.png",
+      "use": "20 张同表流程联调总览"
+    },
+    {
+      "file": "08_evaluation_dashboard.png",
+      "use": "评估图单独素材；展示散点、误差分布和统计口径"
+    },
+    {
+      "file": "09_public_scenes_16x9.png",
+      "use": "47 张公开场景定性覆盖页面"
+    },
+    {
+      "file": "10_public_contact_sheet.png",
+      "use": "公开场景分割诊断联系表"
+    },
+    {
+      "file": "11_case100_snapped_16x9.png",
+      "use": "100 号近零吸附案例"
+    },
+    {
+      "file": "12_case100_readout.png",
+      "use": "100 号案例读数信息特写"
+    },
+    {
+      "file": "13_case101_below_range_16x9.png",
+      "use": "101 号越界拒识案例"
+    },
+    {
+      "file": "14_case101_readout.png",
+      "use": "101 号拒识信息特写"
+    }
+  ]
+}
