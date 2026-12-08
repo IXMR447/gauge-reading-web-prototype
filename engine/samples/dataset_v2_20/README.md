@@ -36,7 +36,7 @@ This set is only for checking the batch reading and evidence-image workflow. It 
 
 The 20 images are unique files, but they come from the same Roboflow data splits and may contain highly similar views of the same gauge. They cannot be used to claim generalization accuracy.
 
-No manual reference readings are filled in `readings.csv`, so MAE, RMSE, maximum absolute error and half-minor-tick hit rate remain unset.
+19 manual reference readings are filled in `readings.csv`; image 101 remains unlabeled and rejected. Historical same-gauge checks report MAE 0.0137 bar, RMSE 0.0157 bar, and 94.74% within half a minor tick. These are pipeline-check metrics, not independent generalization results. The web workbench consumes saved predictions and does not train on these files.
 
 ## Boundary Cases
 

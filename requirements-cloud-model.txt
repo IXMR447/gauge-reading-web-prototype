@@ -1,0 +1,7 @@
+# Optional CPU segmentation runtime; use INCLUDE_MODELS=true in Docker builds.
+-r requirements-cloud.txt
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch>=2.4,<3
+torchvision>=0.19,<1
+ultralytics>=8.3,<9
+onnxruntime>=1.20,<2

@@ -24,6 +24,30 @@
   --font-mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
 }
 
+/* Research-workspace theme, aligned with the particle/flame diagnostics UI. */
+:root {
+  --paper: #262626;
+  --surface: #353535;
+  --surface-alt: #303030;
+  --ink: #f4f6f5;
+  --ink-soft: #d0d5d2;
+  --muted: #aeb7b3;
+  --muted-light: #858f8b;
+  --line: #4d504f;
+  --line-strong: #707572;
+  --teal: #58e8cc;
+  --teal-dark: #9af5e4;
+  --teal-pale: #183f38;
+  --orange: #ffad63;
+  --orange-pale: #4a3322;
+  --blue: #79a7ff;
+  --blue-pale: #283d62;
+  --danger: #ff8d82;
+  --danger-pale: #4a2928;
+  --shadow: 0 12px 28px rgba(0, 0, 0, 0.28);
+  --radius: 8px;
+}
+
 * {
   box-sizing: border-box;
 }
@@ -48,6 +72,10 @@ body {
   line-break: strict;
   overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
+}
+
+body {
+  background: #262626;
 }
 
 button,
@@ -92,6 +120,15 @@ svg {
   background: rgba(249, 250, 248, 0.96);
   border-right: 1px solid var(--line);
   backdrop-filter: blur(12px);
+}
+
+.rail {
+  width: 248px;
+  padding: 24px 16px 20px;
+  background: linear-gradient(165deg, #303030, #292929 68%);
+  border-right-color: #4f4f4f;
+  box-shadow: 8px 0 28px rgba(0, 0, 0, 0.18);
+  backdrop-filter: none;
 }
 
 .brand {
@@ -277,6 +314,95 @@ svg {
   display: flex;
   flex-direction: column;
   min-height: 100vh;
+}
+
+.app-shell { grid-template-columns: 248px minmax(0, 1fr); }
+
+.brand { padding: 0 8px 22px; }
+.brand strong { color: #fff; font-size: 15px; letter-spacing: 0; }
+.brand small { color: #9fa8a4; letter-spacing: .08em; }
+.brand-mark svg { stroke: #f4f6f5; }
+.brand-mark .brand-pin { fill: var(--teal); }
+
+.nav-list::before {
+  content: "分析工作流";
+  display: block;
+  padding: 0 10px 8px;
+  color: #8f9995;
+  font: 11px/1.2 var(--font-mono);
+  letter-spacing: .12em;
+}
+
+.nav-item { color: #d8ddda; border-radius: 8px; }
+.nav-item:hover { background: #3d3d3d; color: #fff; }
+.nav-item.is-active {
+  color: #fff;
+  background: linear-gradient(100deg, #334e7b, #3a3a3a);
+  border-color: #648bd0;
+  box-shadow: inset 3px 0 #78a6ff, 0 4px 12px rgba(0,0,0,.22);
+}
+.nav-item.is-active::before { display: none; }
+.nav-count { color: #c6ceca; background: #444; border-radius: 4px; }
+.rail-status { border-top-color: #505050; }
+.status-line { color: #d4d9d6; }
+.rail-status dt { color: #929b97; }
+.rail-status dd { color: #dfe3e1; }
+
+.topbar {
+  min-height: 78px;
+  padding: 14px clamp(22px, 3.2vw, 52px);
+  background: #2b2b2b;
+  border-bottom-color: #4f4f4f;
+  box-shadow: 0 4px 16px rgba(0,0,0,.16);
+  backdrop-filter: none;
+}
+.topbar h1 { color: #fff; font-size: 28px; letter-spacing: 0; }
+.eyebrow { color: var(--teal); }
+.runtime-chip, .icon-button { background: #3a3a3a; border-color: #5f6261; }
+.runtime-chip strong { color: #fff; }
+.icon-button:hover { color: var(--teal); border-color: #7d8581; }
+
+.view { max-width: 1440px; padding: clamp(24px, 3vw, 44px); }
+.footer-bar { background: #2b2b2b; border-top-color: #4b4b4b; }
+.page-conclusion {
+  background: linear-gradient(120deg, #404040, #343434);
+  border-color: #5277a7;
+  border-left-color: var(--teal);
+  box-shadow: var(--shadow);
+}
+.conclusion-tag { color: var(--teal-dark); background: #23463f; }
+.hero { align-items: stretch; }
+.hero h2 { color: #fff; letter-spacing: 0; }
+.hero-copy > p { color: #c7ceca; }
+
+.metric-card, .summary-card, .surface, .panel, .workbench-panel,
+.preview-panel, .result-panel, .batch-table-wrap, .public-card,
+.history-card, .stat-card, .evidence-card, .upload-card {
+  background: linear-gradient(150deg, #383838, #303030) !important;
+  border-color: #505352 !important;
+  box-shadow: var(--shadow);
+}
+
+.button-primary {
+  color: #fff;
+  background: linear-gradient(#6197ff, #3f71e5);
+  border-color: #8cb3ff;
+  box-shadow: 0 5px 12px rgba(0,0,0,.3), inset 0 1px rgba(255,255,255,.18);
+}
+.button-primary:hover { background: linear-gradient(#77a7ff, #4b80f1); }
+.button-ghost, select, input, textarea {
+  color: #f3f5f4;
+  background: #292929 !important;
+  border-color: #6f7371 !important;
+}
+table { color: #e8ecea; }
+th { color: #fff; background: #454746 !important; }
+td { border-color: #505352 !important; }
+pre, code { color: #d7f8ee; }
+
+@media (max-width: 920px) {
+  .rail { width: 214px; }
+  .app-shell { grid-template-columns: 214px minmax(0, 1fr); }
 }
 
 .topbar {

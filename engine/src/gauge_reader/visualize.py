@@ -64,5 +64,8 @@ def write_evidence_image(
     cv2.putText(canvas, text, (30, 58), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (66, 39, 15), 2, cv2.LINE_AA)
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    cv2.imwrite(str(output_path), canvas)
+    ok, encoded = cv2.imencode(output_path.suffix or ".png", canvas)
+    if not ok:
+        raise ValueError(f"Unable to encode evidence image: {output_path.name}")
+    encoded.tofile(output_path)
 

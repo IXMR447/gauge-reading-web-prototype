@@ -4,9 +4,11 @@ const state = {
   batch: null,
   publicScenes: null,
   history: [],
+  readingSelection: [],
+  readingFilter: {workspace: 'active', status: 'all', review: 'all', query: ''},
   currentView: "overview",
   workbench: {
-    mode: "saved",
+    mode: "model",
     selectedId: null,
     analysis: null,
     imageFile: null,
@@ -18,13 +20,17 @@ const state = {
   publicFilter: "all",
   publicQuery: "",
   dialogPayload: null,
+  workspace: null,
 };
 
 const PAGE_META = {
-  overview: ["总览", "仪表读数完整链路"],
-  workbench: ["单图读数", "掩膜之后的真实读数流程"],
-  batch: ["批量联调", "20 张同表流程联调结果"],
-  public: ["公开场景", "47 张外部图片的分割覆盖诊断"],
+  workspaces: ["读表工作空间", "按设备、现场或批次管理图片、运行记录、参数快照和导出结果。"],
+  models: ["模型与推理配置", "导入分割模型、选择当前版本，并保存真实推理使用的参数。"],
+  calibration: ["仪表标定", "配置量程、单位与角度。更换表型时请先重新标定，再分析读数。"],
+  overview: ["项目总览", "从分割掩膜出发，连接表盘几何、量程标定与结果核验。"],
+  workbench: ["读数工作台", "上传新图进行模型识别，或使用已有 JSON、联调样例复算读数。"],
+  batch: ["批量评估", "20 张同表流程联调，其中 19 张有人工读数真值。"],
+  public: ["场景验证", "47 张公开图片用于分割覆盖诊断，尚未评价跨表型读数精度。"],
   history: ["历史记录", "保存在本机的结果与证据"],
 };
 
@@ -74,6 +80,14 @@ function fmt(value, digits = 3) {
 function pct(value, digits = 1) {
   const number = Number(value);
   return Number.isFinite(number) ? `${(number * 100).toFixed(digits)}%` : "—";
+}
+
+function readingDigits(result) {
+  const tick = Number(result.min_tick);
+  for (let digits = 0; digits <= 8; digits++) {
+    if (tick > 0 && Math.abs(tick * 10 ** digits - Math.round(tick * 10 ** digits)) < 1e-7) return digits;
+  }
+  return 8;
 }
 
 function statusMeta(result) {
@@ -136,7 +150,7 @@ function dialSvg(result, compact = false) {
   const c = size / 2;
   const radius = 58;
   const start = Number(result.start_angle_deg ?? 139.26);
-  const sweep = Number(result.sweep_deg ?? 268.78);
+  const sweep = Number(result.sweep_deg ?? 268.78) * (result.clockwise === false ? -1 : 1);
   const angle = Number(result.needle_angle_deg ?? start);
   const [nx, ny] = polar(c, c, radius - 10, angle);
   const ticks = Array.from({ length: 21 }, (_, index) => {
@@ -147,7 +161,7 @@ function dialSvg(result, compact = false) {
   }).join("");
   return `<svg viewBox="0 0 ${size} ${size}" role="img" aria-label="指针角度 ${fmt(angle, 1)} 度">
     <circle cx="${c}" cy="${c}" r="${radius + 9}" class="dial-housing"/>
-    <path d="${arcPath(c, c, radius, start, sweep)}" class="dial-track"/>
+    <path d="${arcPath(c, c, radius, start, sweep, result.clockwise !== false)}" class="dial-track"/>
     ${ticks}
     <line x1="${c}" y1="${c}" x2="${nx}" y2="${ny}" class="dial-needle"/>
     <circle cx="${c}" cy="${c}" r="4.2" class="dial-pin"/>
@@ -188,6 +202,8 @@ async function api(path, options = {}) {
 }
 
 async function loadData() {
+  state.workspace = await api('/api/workspace');
+  document.getElementById('model-status').textContent = state.workspace.active_model ? (state.workspace.runtime_available ? '已选模型' : '依赖未安装') : '未导入';
   state.overview = await api("/api/overview");
   const [samples, batch, publicScenes, history] = await Promise.all([
     api("/api/samples"),
@@ -205,6 +221,7 @@ async function loadData() {
       state.samples[0]?.id;
   }
   document.getElementById("history-count").textContent = state.history.length;
+  document.getElementById('workspace-count').textContent = state.workspace.reading_workspaces.length;
   document.getElementById("loading-screen").hidden = true;
 }
 
@@ -215,6 +232,12 @@ function setView(view) {
     node.classList.toggle("is-active", node.dataset.nav === view);
   });
   document.getElementById("page-title").textContent = PAGE_META[view][0];
+  document.getElementById("route-crumb").textContent = PAGE_META[view][0];
+  document.getElementById("page-description").textContent = PAGE_META[view][1];
+  document.querySelectorAll("[data-nav]").forEach((node) => {
+    if (node.dataset.nav === view) node.setAttribute("aria-current", "page");
+    else node.removeAttribute("aria-current");
+  });
   window.history.replaceState(null, "", `#${view}`);
   render();
   window.scrollTo({ top: 0, behavior: "auto" });
@@ -223,6 +246,9 @@ function setView(view) {
 function render() {
   const root = document.getElementById("view-root");
   const renderers = {
+    models: renderModels,
+    calibration: renderCalibration,
+    workspaces: renderReadingWorkspaces,
     overview: renderOverview,
     workbench: renderWorkbench,
     batch: renderBatch,
@@ -233,11 +259,26 @@ function render() {
   hydrateIcons(root);
 }
 
+function activeReadingWorkspace() {
+  return state.workspace.reading_workspaces.find(item => item.id === state.workspace.active_reading_workspace) || state.workspace.reading_workspaces[0];
+}
+
+function renderReadingWorkspaces() {
+  const active = activeReadingWorkspace();
+  return `${pageConclusion('每组图片拥有独立上下文。','建议按设备、现场或采集批次建空间；每次读数仍保留自己的模型与标定快照。','工作空间管理')}
+  <section class="workspace-manager-head"><div><p class="eyebrow">READING WORKSPACES</p><h2>管理仪表图片与读取记录</h2><p>工作空间只负责归档，不会共享或覆盖历史参数。切换后，新分析自动进入所选空间。</p></div><button class="button button-primary" data-action="toggle-workspace-form">新建工作空间 ＋</button></section>
+  <form id="reading-workspace-form" class="workspace-create-form" hidden><div>${field('工作空间名称','name','','text','required maxlength="60"')}${field('说明（设备、位置或批次）','description','','text','maxlength="200"')}</div><button class="button button-primary" type="submit">创建并切换</button><p class="form-status" role="status"></p></form>
+  <div class="reading-workspace-grid">${state.workspace.reading_workspaces.map(space=>`<article class="reading-workspace-card ${space.id===active.id?'selected':''}">
+    <div class="workspace-cover">${space.cover_url?`<img src="${esc(space.cover_url)}" alt="${esc(space.name)} 最近证据图">`:'<div class="empty-workspace-cover">⌁</div>'}<span>${space.reading_count} 次读数</span></div>
+    <div class="workspace-card-body"><div><p class="eyebrow">GAUGE WORKSPACE</p><h3>${esc(space.name)}</h3></div><p>${esc(space.description||'暂无说明')}</p><dl><div><dt>创建</dt><dd>${new Date(space.created_at).toLocaleString('zh-CN',{hour12:false})}</dd></div><div><dt>最近读数</dt><dd>${space.last_reading_at?new Date(space.last_reading_at).toLocaleString('zh-CN',{hour12:false}):'尚未运行'}</dd></div></dl><div class="workspace-card-actions"><button class="button ${space.id===active.id?'button-ghost':'button-primary'}" data-select-workspace="${esc(space.id)}">${space.id===active.id?'当前工作空间':'切换到此空间'}</button><button class="link-button" data-open-workspace="${esc(space.id)}">查看读数 →</button></div></div>
+  </article>`).join('')}</div>`;
+}
+
 function pageConclusion(label, text, tag) {
   return `<div class="page-conclusion">
     <span class="conclusion-tag">${esc(tag)}</span>
     <span><strong>${esc(label)}</strong> ${text}</span>
-    <span class="conclusion-tag">${esc(state.overview?.pipeline?.online_inference_label || "本地结果")}</span>
+    <span class="conclusion-tag">${state.workspace?.active_model && state.workspace?.runtime_available ? '已选本地模型' : '模型未就绪 · 可JSON复算'}</span>
   </div>`;
 }
 
@@ -257,15 +298,15 @@ function renderOverview() {
 
   return `
     ${pageConclusion(
-      "链路已跑通。",
-      "当前可核验的是“RLE JSON → 三类掩膜 → 几何读数 → 证据图”；在线模型调用与正常范围仍未接入。",
+      "模型与读数分开配置。",
+      "新图片可调用已导入的本地分割模型；已有RLE结果可直接复算。下方展示的是历史联调成果，不随新参数改写。",
       "真实样例"
     )}
     <section class="hero">
       <div class="hero-copy">
-        <div class="hero-kicker">从分割掩膜到可核验示数</div>
-        <h2>让每一次读数<br>都留下<span class="accent">证据链</span></h2>
-        <p>同一张仪表图，可以回看三类掩膜、表盘中心、指针线、角度、读数与拒识原因。首批原型直接调用现有 Python 读数模块，不把展示数据写成实时推理。</p>
+        <div class="hero-kicker">上传图片，运行模型，回看读数证据</div>
+        <h2>提取仪表几何，<br>核验<span class="accent">每一次读数</span></h2>
+        <p>选择仪表图像与分割结果，计算指针角度和量程示数，回到原图核对表盘、指针与主要刻度。保留拒识原因和中间证据，支持单图复算与批量评估。</p>
         <div class="hero-claims">
           <div class="hero-claim"><strong>${overview.batch.sample_count} 张</strong>同表联调</div>
           <div class="hero-claim"><strong>${publicStats.total} 张</strong>公开场景</div>
@@ -275,7 +316,7 @@ function renderOverview() {
           <button class="button button-primary" data-action="open-workbench">
             打开单图工作台 ${icon("arrow")}
           </button>
-          <button class="button button-ghost" data-action="open-batch">查看联调证据</button>
+          <button class="button button-ghost" data-nav="models">配置分割模型</button>
         </div>
       </div>
       <div class="hero-instrument">
@@ -342,7 +383,7 @@ function renderOverview() {
         </div>
         <div class="evidence-feature-copy">
           <p class="eyebrow">Current evidence</p>
-          <h3>不是只有一个数字</h3>
+          <h3>读数与几何证据同时保留</h3>
           <p>同一份结果同时固定了指针方向、表盘几何、起止角与置信度，便于复核。</p>
           <dl class="reading-facts">
             <div class="reading-fact"><dt>指针角度</dt><dd>${fmt(result.needle_angle_deg, 3)}°</dd></div>
@@ -355,11 +396,11 @@ function renderOverview() {
       </article>
       <aside class="boundary-panel">
         <p class="eyebrow">Accuracy boundaries</p>
-        <h3>结论带上，也带上边界</h3>
+        <h3>当前验证范围</h3>
         <div class="boundary-list">
           <div class="boundary-item"><span>1</span><div><strong>20 张不是独立泛化集</strong><p>含训练、验证、测试切分，只证明同表流程联调。</p></div></div>
           <div class="boundary-item"><span>2</span><div><strong>47 张不计算读数误差</strong><p>不同表型、量程和单位不同，只检查三类目标覆盖。</p></div></div>
-          <div class="boundary-item"><span>3</span><div><strong>当前正常范围为空</strong><p>结果标记为 not_configured，不擅自判定超限。</p></div></div>
+          <div class="boundary-item"><span>3</span><div><strong>新图片需要匹配仪表标定</strong><p>量程、起止角和正常范围在“仪表标定”中配置。几何可信度是规则评分，不是准确率概率。</p></div></div>
         </div>
       </aside>
     </section>
@@ -397,7 +438,7 @@ function renderWorkbench() {
   );
   const analysis =
     state.workbench.analysis ||
-    (selected ? previewForSample(selected) : null);
+    (state.workbench.mode === 'saved' && selected ? previewForSample(selected) : null);
   const filteredSamples = state.samples.filter((sample) =>
     sample.filename.toLowerCase().includes(state.workbench.sampleQuery.toLowerCase()) ||
     sample.split.toLowerCase().includes(state.workbench.sampleQuery.toLowerCase())
@@ -405,8 +446,8 @@ function renderWorkbench() {
 
   return `
     ${pageConclusion(
-      "单图工作台调用现有 Python 读数模块。",
-      "选择联调样例，或上传原图与 Roboflow RLE JSON；运行后生成新证据图并写入本地历史。",
+      "上传新图片，先选择分析方式。",
+      "模型识别会运行已选分割权重；JSON复算消费已有预测；联调样例仅用于检查流程，不会训练模型。",
       "本地分析"
     )}
     <div class="workbench-layout">
@@ -416,8 +457,9 @@ function renderWorkbench() {
           <span class="panel-step">STEP / 01</span>
         </div>
         <div class="segmented">
-          <button class="segment-button ${state.workbench.mode === "saved" ? "is-active" : ""}" data-workbench-mode="saved">已保存样例</button>
-          <button class="segment-button ${state.workbench.mode === "upload" ? "is-active" : ""}" data-workbench-mode="upload">上传文件</button>
+          <button class="segment-button ${state.workbench.mode === "model" ? "is-active" : ""}" data-workbench-mode="model">图片识别</button>
+          <button class="segment-button ${state.workbench.mode === "upload" ? "is-active" : ""}" data-workbench-mode="upload">JSON复算</button>
+          <button class="segment-button ${state.workbench.mode === "saved" ? "is-active" : ""}" data-workbench-mode="saved">联调样例</button>
         </div>
         <div class="sidebar-content">
           ${state.workbench.mode === "saved" ? `
@@ -426,6 +468,7 @@ function renderWorkbench() {
               <input id="sample-search" type="search" placeholder="搜索文件名或 split" value="${esc(state.workbench.sampleQuery)}">
             </div>
             <div class="sample-list">
+              <p class="content-note">5张train、10张valid、5张test来自原始划分。这里仅复算已有预测，不训练模型，也不代表独立泛化测试。</p>
               ${filteredSamples.map((sample) => `
                 <button class="sample-item ${sample.id === selected?.id ? "is-selected" : ""}" data-sample-id="${esc(sample.id)}">
                   <img class="sample-thumb" src="${esc(sample.image_url)}" alt="" loading="lazy">
@@ -446,6 +489,8 @@ function renderWorkbench() {
                 <span>JPG / PNG / WebP</span>
               </label>
               <div class="file-name" id="image-file-name">${esc(state.workbench.imageFile?.name || "尚未选择原图")}</div>
+              ${state.workbench.mode === 'model' ? `<div class="content-note">${modelReadiness()}<br><button class="link-button" data-nav="models">配置模型与参数</button></div>` : ''}
+              <div ${state.workbench.mode === 'model' ? 'hidden' : ''}>
               <label class="drop-zone" data-drop="json">
                 <input type="file" id="json-upload" accept="application/json,.json">
                 ${icon("code")}
@@ -453,18 +498,25 @@ function renderWorkbench() {
                 <span>需包含三类 rle_mask</span>
               </label>
               <div class="file-name" id="json-file-name">${esc(state.workbench.predictionFile?.name || "尚未选择预测 JSON")}</div>
+              </div>
             </div>
           `}
           <div class="field" style="margin-top: 13px">
+            <label for="reading-workspace-select">归档工作空间</label>
+            <select id="reading-workspace-select">${state.workspace.reading_workspaces.map(space=>`<option value="${esc(space.id)}" ${space.id===state.workspace.active_reading_workspace?'selected':''}>${esc(space.name)}</option>`).join('')}</select>
+            <button class="link-button" data-nav="workspaces">管理工作空间</button>
+          </div>
+          <div class="field" style="margin-top: 13px">
             <label for="config-select">仪表配置</label>
             <select id="config-select">
-              <option value="pressure_gauge_0_2_5">0–2.5 bar · 当前标定</option>
+              <option value="pressure_gauge_0_2_5">${state.workbench.mode === 'saved' ? '0–2.5 bar · 样例原标定' : esc(state.workspace.active_calibration.min_value + '–' + state.workspace.active_calibration.max_value + ' ' + state.workspace.active_calibration.unit + ' · 当前标定')}</option>
             </select>
+            <button class="link-button" data-nav="calibration">编辑仪表标定</button>
           </div>
         </div>
         <div class="sidebar-run">
-          <button class="button button-teal" id="run-analysis" ${state.workbench.busy ? "disabled" : ""}>
-            ${state.workbench.busy ? "正在运行本地读数…" : `运行本地读数 ${icon("arrow")}`}
+          <button class="button button-teal" id="run-analysis" ${state.workbench.busy || (state.workbench.mode === 'model' && (!state.workspace.active_model || !state.workspace.runtime_available)) ? "disabled" : ""}>
+            ${state.workbench.busy ? "正在分析，请稍候…" : state.workbench.mode === 'model' ? '识别图片并读数' : `运行几何复算 ${icon("arrow")}`}
           </button>
         </div>
       </aside>
@@ -479,7 +531,7 @@ function renderResultEmpty() {
   return `<div class="result-empty">
     <div class="empty-dial"></div>
     <h2>等待一张仪表图</h2>
-    <p>左侧选择真实样例或上传原图与预测 JSON。运行后，掩膜、几何和读数会一起出现在这里。</p>
+    <p>上传单个仪表的清晰照片，配置分割模型与仪表标定后开始分析。已有预测可切换至JSON复算；没有模型时可先查看联调样例。</p><button class="button button-ghost" data-nav="models">查看模型配置</button>
   </div>`;
 }
 
@@ -554,7 +606,7 @@ function renderAnalysis(analysis) {
         <div class="readout-primary">
           <div>
             <div class="readout-value-label">最小刻度显示值</div>
-            <div class="readout-value${result.display_value == null ? " is-rejected" : ""}">${result.display_value == null ? "拒识" : fmt(result.display_value, 2)}<small>${esc(result.unit)}</small></div>
+            <div class="readout-value${result.display_value == null ? " is-rejected" : ""}">${result.display_value == null ? "拒识" : fmt(result.display_value, readingDigits(result))}<small>${esc(result.unit)}</small></div>
           </div>
           <span class="status-pill status-${status.tone}">${esc(status.label)}</span>
         </div>
@@ -575,7 +627,7 @@ function renderAnalysis(analysis) {
             <div class="geometry-row"><span>指针长度</span><span>${fmt(geometry.needle_length_px, 2)} px</span></div>
             <div class="geometry-row"><span>刻度峰值</span><span>${geometry.tick_peak_count ?? 0}</span></div>
             <div class="geometry-row"><span>起止角</span><span>${fmt(result.start_angle_deg, 1)}° → ${fmt(result.end_angle_deg, 1)}°</span></div>
-            <div class="geometry-row"><span>最小刻度</span><span>${fmt(result.min_tick, 2)} ${esc(result.unit)}</span></div>
+            <div class="geometry-row"><span>最小刻度</span><span>${fmt(result.min_tick, readingDigits(result))} ${esc(result.unit)}</span></div>
           </div>
         </div>
         ${analysis.detections?.length ? `
@@ -589,7 +641,13 @@ function renderAnalysis(analysis) {
           </div>
         ` : ""}
         <div class="readout-section">
+          <h4>本次分析配置快照</h4>
+          <p class="content-note">${analysis.inference_snapshot?.model_id ? `本地模型：${esc(analysis.inference_snapshot.model_name)} · conf ${esc(analysis.inference_snapshot.parameters.confidence)} · IoU ${esc(analysis.inference_snapshot.parameters.iou)} · 输入 ${esc(analysis.inference_snapshot.parameters.image_size)}` : (analysis.source === 'upload' ? '使用上传的分割 JSON，没有运行本地模型。' : '使用样例预存分割 JSON，没有重新训练或运行模型。')}</p>
+          ${analysis.calibration_snapshot ? `<p class="content-note">量程 ${esc(analysis.calibration_snapshot.min_value)}–${esc(analysis.calibration_snapshot.max_value)} ${esc(analysis.calibration_snapshot.unit)} · ${analysis.calibration_snapshot.clockwise ? '顺时针' : '逆时针'}。保存后修改配置不会改写此结果。</p>` : ''}
+        </div>
+        <div class="readout-section">
           <h4>口径提示</h4>
+          <p class="content-note">几何可信度是启发式质量分数，不是读数准确率或校准后的正确概率。</p>
           <div class="warning-list">
             ${(analysis.warnings || []).map((warning) => `<div class="warning-item">${esc(warning)}</div>`).join("") || `<div class="content-note">无附加提示。</div>`}
           </div>
@@ -760,43 +818,40 @@ function renderPublic() {
 }
 
 function renderHistory() {
-  const items = state.history;
+  const active = activeReadingWorkspace();
+  const filter = state.readingFilter;
+  const workspaceId = filter.workspace === 'active' ? active.id : filter.workspace;
+  const items = state.history.filter(item => {
+    const result = item.result || {}, review = item.review || {};
+    const matchesWorkspace = workspaceId === 'all' || (item.workspace_id || 'default') === workspaceId;
+    const matchesStatus = filter.status === 'all' || (filter.status === 'readable' ? result.display_value != null : filter.status === 'rejected' ? result.display_value == null : result.range_status === filter.status);
+    const matchesReview = filter.review === 'all' || (filter.review === 'reviewed') === Boolean(review.reviewed);
+    const query = filter.query.toLowerCase();
+    return matchesWorkspace && matchesStatus && matchesReview && (!query || `${item.filename} ${review.asset_id||''} ${review.note||''}`.toLowerCase().includes(query));
+  });
+  const selected = state.readingSelection.filter(id => items.some(item => item.id === id));
   return `
     ${pageConclusion(
-      "历史只保存在本机。",
-      "每次重新运行都会写入新的分析记录和证据图；JSON 导出包含判定、几何、掩膜与上游置信度。",
-      "本机记录"
+      "按工作空间整理和复核。",
+      "原始示数、刻度显示值、状态、模型参数和标定快照分别保存；CSV 可导出当前空间或勾选记录。",
+      "读数台账"
     )}
-    <div class="section-heading">
-      <div>
-        <p class="eyebrow">Local run history</p>
-        <h2>最近分析</h2>
-        <p>最多保留 100 条；这里不混入已有的批量结果文件。</p>
-      </div>
-      ${items.length ? `<button class="button button-ghost" data-action="clear-history">清空记录</button>` : ""}
-    </div>
-    ${items.length ? `<div class="history-list">
+    <section class="reading-ledger-head"><div><p class="eyebrow">READING LEDGER</p><h2>读数整理与参数台账</h2><p>${esc(active.name)} · 显示 ${items.length}/${state.history.length} 条</p></div><div class="ledger-actions"><button class="button button-primary" data-action="export-selected-csv" ${selected.length?'':'disabled'}>导出勾选 CSV (${selected.length})</button><button class="button button-ghost" data-action="export-workspace-csv">导出当前范围 CSV</button></div></section>
+    <div class="ledger-toolbar"><input id="reading-search" type="search" placeholder="搜索文件名、设备编号或备注" value="${esc(filter.query)}"><select id="reading-workspace-filter"><option value="all" ${filter.workspace==='all'?'selected':''}>全部工作空间</option>${state.workspace.reading_workspaces.map(space=>`<option value="${esc(space.id)}" ${(filter.workspace==='active'?active.id:filter.workspace)===space.id?'selected':''}>${esc(space.name)}</option>`).join('')}</select><select id="reading-status-filter"><option value="all">全部状态</option><option value="readable" ${filter.status==='readable'?'selected':''}>有读数</option><option value="rejected" ${filter.status==='rejected'?'selected':''}>拒识</option><option value="normal" ${filter.status==='normal'?'selected':''}>正常</option><option value="above_normal" ${filter.status==='above_normal'?'selected':''}>高于正常</option><option value="below_normal" ${filter.status==='below_normal'?'selected':''}>低于正常</option></select><select id="reading-review-filter"><option value="all">全部复核状态</option><option value="unreviewed" ${filter.review==='unreviewed'?'selected':''}>待复核</option><option value="reviewed" ${filter.review==='reviewed'?'selected':''}>已复核</option></select></div>
+    ${items.length ? `<div class="ledger-table-wrap"><table class="ledger-table"><thead><tr><th><input type="checkbox" id="select-all-readings" ${selected.length===items.length?'checked':''}></th><th>图片 / 时间</th><th>原始 → 显示读数</th><th>状态 / 几何</th><th>模型与标定</th><th>人工复核</th><th>操作</th></tr></thead><tbody>
       ${items.map((item) => {
         const status = statusMeta(item.result);
-        return `<article class="history-row">
-          <img class="history-evidence" src="${esc(item.evidence_url)}" alt="证据图缩略图" loading="lazy">
-          <div class="history-file">
-            <strong title="${esc(item.filename)}">${esc(item.filename)}</strong>
-            <span>${new Date(item.created_at).toLocaleString("zh-CN", { hour12: false })} · ${esc(item.source === "upload" ? "上传" : "联调样例")}</span>
-          </div>
-          <div class="history-metric display"><span>显示值</span><strong>${item.result.display_value == null ? "拒识" : fmt(item.result.display_value, 2) + " " + item.result.unit}</strong></div>
-          <div class="history-metric angle"><span>指针角度</span><strong>${fmt(item.result.needle_angle_deg, 1)}°</strong></div>
-          <div class="history-metric confidence"><span>可信度</span><strong>${pct(item.result.confidence, 1)}%</strong></div>
-          <span class="status-pill status-${status.tone}">${esc(status.label)}</span>
-          <div class="history-actions">
-            <button class="link-button" data-open-history="${esc(item.id)}">查看</button>
-            <a class="link-button" href="${esc(item.export_url)}" download>JSON</a>
-          </div>
-        </article>`;
+        const cal=item.calibration_snapshot||{}, infer=item.inference_snapshot||{}, review=item.review||{};
+        return `<tr><td><input type="checkbox" data-reading-select="${esc(item.id)}" ${selected.includes(item.id)?'checked':''}></td><td><div class="ledger-file"><img src="${esc(item.evidence_url)}" alt="证据图"><div><strong title="${esc(item.filename)}">${esc(item.filename)}</strong><span>${new Date(item.created_at).toLocaleString('zh-CN',{hour12:false})}</span><small>${item.source==='upload'?'上传图片':'联调样例'}</small></div></div></td>
+        <td><div class="reading-pair"><span>原始 ${item.result.value==null?'—':fmt(item.result.value,4)}</span><strong>${item.result.display_value==null?'拒识':fmt(item.result.display_value,readingDigits(item.result))+' '+esc(item.result.unit)}</strong><small>指针 ${fmt(item.result.needle_angle_deg,2)}°</small></div></td>
+        <td><span class="status-pill status-${status.tone}">${esc(status.label)}</span><small class="ledger-sub">几何分数 ${pct(item.result.confidence,1)}<br>${esc(item.angle_status_label||'—')}</small></td>
+        <td><strong>${esc(infer.model_name||'预存 / 上传 JSON')}</strong><small class="ledger-sub">${Object.keys(cal).length?`${esc(cal.min_value)}–${esc(cal.max_value)} ${esc(cal.unit)} · 刻度 ${esc(cal.min_tick)}`:'旧记录未保存标定快照'}<br>${infer.parameters?`conf ${esc(infer.parameters.confidence)} / IoU ${esc(infer.parameters.iou)}`:'未运行本地模型'}</small></td>
+        <td><label class="review-check"><input type="checkbox" data-review-toggle="${esc(item.id)}" ${review.reviewed?'checked':''}>${review.reviewed?'已复核':'待复核'}</label><input class="ledger-mini-input" data-review-asset="${esc(item.id)}" value="${esc(review.asset_id||'')}" placeholder="设备/点位编号"><textarea class="ledger-note" data-review-note="${esc(item.id)}" placeholder="复核备注">${esc(review.note||'')}</textarea><button class="link-button" data-save-review="${esc(item.id)}">保存复核</button></td>
+        <td><button class="link-button" data-open-history="${esc(item.id)}">详情</button><a class="link-button" href="${esc(item.export_url)}" download>JSON</a></td></tr>`;
       }).join("")}
-    </div>` : `<div class="empty-state">
-      <h2>还没有本地分析记录</h2>
-      <p>运行任意一个保存样例或上传预测 JSON 后，这里会出现时间、读数、可信度与证据图。</p>
+    </tbody></table></div>` : `<div class="empty-state">
+      <h2>当前筛选条件下没有读数</h2>
+      <p>切换工作空间或筛选条件，也可以去工作台运行一张图片。</p>
       <button class="button button-primary" data-action="open-workbench">去运行第一张图</button>
     </div>`}
   `;
@@ -823,13 +878,17 @@ async function runAnalysis() {
         config_id: "pressure_gauge_0_2_5",
       };
     } else {
-      if (!state.workbench.imageFile || !state.workbench.predictionFile) {
-        throw new Error("请同时选择原图和 Roboflow JSON");
+      if (!state.workbench.imageFile || (state.workbench.mode === 'upload' && !state.workbench.predictionFile)) {
+        throw new Error("请选择原图；JSON复算还需要对应的分割 JSON");
       }
       payload = {
         image_name: state.workbench.imageFile.name,
         image_base64: await fileToBase64(state.workbench.imageFile),
-        prediction_text: await state.workbench.predictionFile.text(),
+        prediction_text: state.workbench.mode === 'upload' ? await state.workbench.predictionFile.text() : '',
+        mode: state.workbench.mode,
+        model_id: state.workspace.active_model,
+        workspace_id: state.workspace.active_reading_workspace,
+        use_active_calibration: true,
         config_id: "pressure_gauge_0_2_5",
       };
     }
@@ -838,6 +897,7 @@ async function runAnalysis() {
       body: JSON.stringify(payload),
     });
     state.workbench.analysis = data.analysis;
+    state.workspace = await api('/api/workspace');
     const history = await api("/api/history");
     state.history = history.history;
     document.getElementById("history-count").textContent = state.history.length;
@@ -900,6 +960,13 @@ function updateOverlayVisibility() {
 }
 
 function bindEvents() {
+  bindWorkspaceEvents();
+  document.getElementById("menu-toggle").addEventListener("click", () => {
+    const collapsed = document.querySelector(".app-shell").classList.toggle("nav-collapsed");
+    const button = document.getElementById("menu-toggle");
+    button.setAttribute("aria-expanded", String(!collapsed));
+    button.setAttribute("aria-label", collapsed ? "展开导航" : "收起导航");
+  });
   document.addEventListener("click", async (event) => {
     const nav = event.target.closest("[data-nav]");
     if (nav) {
@@ -909,6 +976,25 @@ function bindEvents() {
     }
 
     const action = event.target.closest("[data-action]")?.dataset.action;
+    if (action === 'toggle-workspace-form') {
+      const form=document.getElementById('reading-workspace-form'); form.hidden=!form.hidden; if(!form.hidden) form.querySelector('input').focus(); return;
+    }
+    if (action === 'export-selected-csv') {
+      if (!state.readingSelection.length) return;
+      const link=document.createElement('a'); link.href='/api/readings/export.csv?ids='+encodeURIComponent(state.readingSelection.join(',')); link.download='gauge-readings-selected.csv'; link.click(); return;
+    }
+    if (action === 'export-workspace-csv') {
+      const active=activeReadingWorkspace(); const id=state.readingFilter.workspace==='all'?'all':(state.readingFilter.workspace==='active'?active.id:state.readingFilter.workspace);
+      const link=document.createElement('a'); link.href='/api/readings/export.csv?workspace='+encodeURIComponent(id); link.download='gauge-readings.csv'; link.click(); return;
+    }
+    if (action === 'new-analysis') {
+      state.workbench.analysis = null;
+      state.workbench.imageFile = null;
+      state.workbench.predictionFile = null;
+      state.workbench.mode = 'model';
+      setView('workbench');
+      return;
+    }
     if (action === "open-workbench") {
       setView("workbench");
       return;
@@ -938,6 +1024,7 @@ function bindEvents() {
       try {
         await api("/api/history", { method: "DELETE" });
         state.history = [];
+        state.workspace = await api('/api/workspace');
         document.getElementById("history-count").textContent = "0";
         render();
         showToast("历史索引已清空");
@@ -945,6 +1032,18 @@ function bindEvents() {
         showToast(error.message, true);
       }
       return;
+    }
+
+    const workspaceSelect=event.target.closest('[data-select-workspace]');
+    if (workspaceSelect) {
+      try {state.workspace=await api('/api/reading-workspaces/select',{method:'POST',body:JSON.stringify({workspace_id:workspaceSelect.dataset.selectWorkspace})}); render(); showToast('已切换读表工作空间');} catch(error){showToast(error.message,true);} return;
+    }
+    const workspaceOpen=event.target.closest('[data-open-workspace]');
+    if (workspaceOpen) {state.readingFilter.workspace=workspaceOpen.dataset.openWorkspace; setView('history'); return;}
+    const saveReview=event.target.closest('[data-save-review]');
+    if (saveReview) {
+      const id=saveReview.dataset.saveReview;
+      try {await api('/api/readings/update',{method:'POST',body:JSON.stringify({id,reviewed:document.querySelector(`[data-review-toggle="${id}"]`).checked,asset_id:document.querySelector(`[data-review-asset="${id}"]`).value,note:document.querySelector(`[data-review-note="${id}"]`).value})}); const history=await api('/api/history'); state.history=history.history; render(); showToast('复核信息已保存');} catch(error){showToast(error.message,true);} return;
     }
 
     const sampleButton = event.target.closest("[data-sample-id]");
@@ -1017,6 +1116,20 @@ function bindEvents() {
       document.getElementById("sample-search")?.focus();
     }
   });
+  document.addEventListener('submit', async event=>{
+    if(event.target.id!=='reading-workspace-form') return;
+    event.preventDefault(); const form=event.target, status=form.querySelector('.form-status');
+    try {const data=new FormData(form); state.workspace=await api('/api/reading-workspaces',{method:'POST',body:JSON.stringify({name:data.get('name'),description:data.get('description')})}); document.getElementById('workspace-count').textContent=state.workspace.reading_workspaces.length; render(); showToast('工作空间已创建并选中');} catch(error){status.textContent=error.message;}
+  });
+  document.addEventListener('change', async event=>{
+    if(event.target.id==='reading-workspace-select') {try {state.workspace=await api('/api/reading-workspaces/select',{method:'POST',body:JSON.stringify({workspace_id:event.target.value})}); showToast('本次分析将归档到所选空间');} catch(error){showToast(error.message,true);} return;}
+    if(event.target.id==='reading-workspace-filter') {state.readingFilter.workspace=event.target.value; state.readingSelection=[]; render(); return;}
+    if(event.target.id==='reading-status-filter') {state.readingFilter.status=event.target.value; state.readingSelection=[]; render(); return;}
+    if(event.target.id==='reading-review-filter') {state.readingFilter.review=event.target.value; state.readingSelection=[]; render(); return;}
+    if(event.target.matches('[data-reading-select]')) {const id=event.target.dataset.readingSelect; state.readingSelection=event.target.checked?[...new Set([...state.readingSelection,id])]:state.readingSelection.filter(value=>value!==id); render(); return;}
+    if(event.target.id==='select-all-readings') {const ids=[...document.querySelectorAll('[data-reading-select]')].map(node=>node.dataset.readingSelect); state.readingSelection=event.target.checked?[...new Set([...state.readingSelection,...ids])]:state.readingSelection.filter(id=>!ids.includes(id)); render();}
+  });
+  document.addEventListener('input',event=>{if(event.target.id==='reading-search'){state.readingFilter.query=event.target.value; render(); document.getElementById('reading-search')?.focus();}});
 
   document.addEventListener("input", (event) => {
     if (event.target.id === "sample-search") {

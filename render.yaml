@@ -4,3 +4,12 @@ services:
     runtime: docker
     plan: free
     healthCheckPath: /api/health
+    envVars:
+      - key: GAUGE_DATA_DIR
+        value: /var/lib/gauge
+      - key: GAUGE_REQUIRE_AUTH
+        value: "true"
+      - key: GAUGE_ACCESS_USER
+        value: gauge
+      - key: GAUGE_ACCESS_PASSWORD
+        generateValue: true

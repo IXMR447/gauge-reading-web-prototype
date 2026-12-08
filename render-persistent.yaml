@@ -1,0 +1,20 @@
+# Opt in explicitly: this service and persistent disk require a paid Render plan.
+services:
+  - type: web
+    name: gauge-reading-workspace
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/health
+    disk:
+      name: gauge-data
+      mountPath: /var/lib/gauge
+      sizeGB: 1
+    envVars:
+      - key: GAUGE_DATA_DIR
+        value: /var/lib/gauge
+      - key: GAUGE_REQUIRE_AUTH
+        value: "true"
+      - key: GAUGE_ACCESS_USER
+        value: gauge
+      - key: GAUGE_ACCESS_PASSWORD
+        generateValue: true

@@ -8,3 +8,9 @@ venv/
 runtime/
 .DS_Store
 Thumbs.db
+.playwright-cli/
+output/
+screenshots/
+ppt-assets/
+dist/
+deploy-artifacts/

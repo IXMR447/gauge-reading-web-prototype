@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f4f6f4">
+  <meta name="theme-color" content="#262626">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='13' fill='%23f3f5f2' stroke='%230b2438' stroke-width='2'/%3E%3Cpath d='M16 16 23 8' stroke='%23de6b28' stroke-width='3' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='16' r='2' fill='%23078579'/%3E%3C/svg%3E">
   <title>Gauge Reader · 工程验证工作台</title>
   <!--
@@ -14,7 +14,8 @@
     - 容量：高信息密度；读数、角度、可信度、状态始终成组出现。
     - 视觉母题：仪表盘弧线、坐标系细线、三类掩膜叠层。
   -->
-  <link rel="stylesheet" href="/static/styles.css">
+  <link rel="stylesheet" href="/static/styles.css?v=20261208b">
+  <link rel="stylesheet" href="/static/workspace-theme.css?v=20261208b">
 </head>
 <body>
   <div class="app-shell">
@@ -29,28 +30,31 @@
           </svg>
         </span>
         <span>
-          <strong>GAUGE READER</strong>
-          <small>工程验证工作台</small>
+          <strong>仪表智读</strong>
+          <small>GAUGE VISION LAB</small>
         </span>
       </a>
 
       <nav class="nav-list">
         <button class="nav-item is-active" data-nav="overview">
           <span class="nav-icon" data-icon="grid"></span>
-          <span>总览</span>
+          <span>项目总览</span>
         </button>
         <button class="nav-item" data-nav="workbench">
           <span class="nav-icon" data-icon="crosshair"></span>
-          <span>单图读数</span>
+          <span>读数工作台</span>
         </button>
+        <button class="nav-item" data-nav="workspaces"><span class="nav-icon" data-icon="layers"></span><span>读表工作空间</span><span class="nav-count" id="workspace-count">1</span></button>
         <button class="nav-item" data-nav="batch">
           <span class="nav-icon" data-icon="chart"></span>
-          <span>批量联调</span>
+          <span>批量评估</span>
           <span class="nav-count">20</span>
         </button>
+        <button class="nav-item" data-nav="models"><span class="nav-icon" data-icon="layers"></span><span>模型与推理配置</span></button>
+        <button class="nav-item" data-nav="calibration"><span class="nav-icon" data-icon="crosshair"></span><span>仪表标定</span></button>
         <button class="nav-item" data-nav="public">
           <span class="nav-icon" data-icon="layers"></span>
-          <span>公开场景</span>
+          <span>场景验证</span>
           <span class="nav-count">47</span>
         </button>
         <button class="nav-item" data-nav="history">
@@ -67,8 +71,8 @@
         </div>
         <dl>
           <div><dt>管线</dt><dd>v0.1.0</dd></div>
-          <div><dt>分割源</dt><dd>RLE JSON</dd></div>
-          <div><dt>在线推理</dt><dd class="status-warn">未接入</dd></div>
+          <div><dt>分割源</dt><dd>本地模型 / JSON</dd></div>
+          <div><dt>模型状态</dt><dd id="model-status" class="status-warn">检测中</dd></div>
         </dl>
       </div>
     </aside>
@@ -76,19 +80,23 @@
     <main class="main">
       <header class="topbar">
         <div>
-          <p class="eyebrow">AI + 能源 · 仪表读数原型</p>
+          <div class="workspace-breadcrumb"><button class="icon-button" id="menu-toggle" aria-label="收起导航" aria-expanded="true">☰</button><span>研究工作空间 <span class="crumb-separator">/</span> <strong id="route-crumb">项目总览</strong></span></div>
+          <p class="eyebrow">仪表视觉识别 · 研究工作空间</p>
           <h1 id="page-title">总览</h1>
         </div>
         <div class="topbar-actions">
           <div class="runtime-chip">
             <span class="runtime-label">运行模式</span>
-            <strong>本地离线</strong>
+            <strong>本地可复现</strong>
           </div>
           <button class="icon-button" id="refresh-button" title="刷新真实数据" aria-label="刷新真实数据">
             <span data-icon="refresh"></span>
           </button>
         </div>
       </header>
+
+      <div class="workspace-heading"><div><p class="eyebrow">GAUGE VISION LAB</p><h2>仪表视觉识别与读数分析</h2><p id="page-description">从分割掩膜出发，连接表盘几何、量程标定与结果核验。</p></div><button class="button button-primary" data-action="new-analysis">新建分析 ＋</button></div>
+      <nav class="workflow-overview" aria-label="研究流程"><button data-nav="workspaces"><span>01</span>建立读表空间</button><i>›</i><button data-nav="workbench"><span>02</span>输入与几何读数</button><i>›</i><button data-nav="history"><span>03</span>整理与复核</button><i>›</i><button data-nav="batch"><span>04</span>评估与导出</button></nav>
 
       <div class="loading-screen" id="loading-screen">
         <div class="loader-gauge" aria-hidden="true">
@@ -128,6 +136,7 @@
     </div>
   </dialog>
 
-  <script src="/static/app.js" defer></script>
+  <script src="/static/workspace.js?v=20261208b" defer></script>
+  <script src="/static/app.js?v=20261208b" defer></script>
 </body>
 </html>
