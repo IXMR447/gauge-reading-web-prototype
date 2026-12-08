@@ -32,7 +32,7 @@ RUNTIME_ROOT = workspace.ROOT
 ARTIFACT_ROOT = RUNTIME_ROOT / "artifacts"
 HISTORY_PATH = RUNTIME_ROOT / "history.json"
 DEFAULT_PROJECT_ROOT = (
-    APP_ROOT.parents[3]
+    (APP_ROOT.parents[3] if len(APP_ROOT.parents) > 3 else APP_ROOT.parent)
     / "2026-12-06"
     / "new-chat"
     / "outputs"
