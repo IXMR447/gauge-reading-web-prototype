@@ -6,7 +6,19 @@
 
 已配置容器启动、PORT 监听、健康检查、可外置数据目录、网页/API/图片统一访问密码、免费演示与付费持久盘两种 Blueprint。
 
-这些文件准备好不等于网站已上线。需要将本次本地修改上传到你控制的 GitHub 仓库，并使用你的 Render 账号连接该仓库创建服务。部署完成后，以 Render 返回的实际地址和在线验收结果为准。
+本次实际上线时间：2026-12-08（Asia/Shanghai）。
+
+- 公开网址：https://gauge-vision-workspace.onrender.com
+- Render 服务：https://dashboard.render.com/web/srv-dcc0rb3m8hqs73bgrgpg
+- 部署代码：https://github.com/IXMR447/gauge-reading-web-prototype/tree/codex/cloud-deployment
+- 已上线应用提交：`48e0579`。
+- 实例：Singapore / Free，不含持久盘。
+- 登录用户名：`gauge`。密码仅保存在 Render 的 `GAUGE_ACCESS_PASSWORD` 环境变量中。
+- 采用 Public Git Repository 连接；后续推送不要假定自动上线，请在 Render 的 Manual Deploy 中选择 Deploy latest commit，并确认实际提交与状态。
+
+Linux 容器内 8 项自动检查通过。公网验收完成：健康检查 200；未授权历史接口 401；创建验收空间；联调图片 11 读数 0.30 bar；证据图 PNG 可访问；人工复核保存；单条 CSV 导出正确。验收记录保留在“云端部署验收”工作空间，已恢复默认工作空间为当前空间。
+
+本地原有 `runtime/` 未迁移。默认云端镜像不含 PyTorch 推理环境或训练权重。
 
 ## Render 部署
 
