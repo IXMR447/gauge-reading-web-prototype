@@ -8,17 +8,14 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
-        build-essential \
-        libgl1 \
-        libglib2.0-0 \
-        libsm6 \
-        libxext6 \
-        libxrender1 \
-    && rm -rf /var/lib/apt/lists/*
-
 ARG INCLUDE_MODELS=false
+# Headless JSON/geometry mode uses wheels and needs no OS graphics packages.
+RUN if [ "$INCLUDE_MODELS" = "true" ]; then \
+      sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources \
+      && apt-get update -o Acquire::Retries=3 \
+      && apt-get install -y --no-install-recommends libgl1 libglib2.0-0 \
+      && rm -rf /var/lib/apt/lists/*; \
+    fi
 COPY requirements-cloud.txt requirements-cloud-model.txt ./
 RUN python -m pip install --no-cache-dir -r requirements-cloud.txt \
     && if [ "$INCLUDE_MODELS" = "true" ]; then \
